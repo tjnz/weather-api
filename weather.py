@@ -35,7 +35,7 @@ def fetch_weather(lat, lon, api_key):
     """Return (temperature_celsius, conditions) from OpenWeather."""
     resp = requests.get(
         OPENWEATHER_URL,
-        params={"lat": lat, "lon": lon, "APPID": api_key, "units": "metric"},
+        params={"lat": lat, "lon": lon, "appid": api_key, "units": "metric"},
         timeout=10,
     )
     resp.raise_for_status()
