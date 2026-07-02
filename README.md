@@ -1,9 +1,11 @@
 # Weather API
 
-A small command-line tool that looks up a city's coordinates (via the
-[Nominatim](https://nominatim.org/) geocoding API) and then fetches the
-current weather for those coordinates from the
-[OpenWeather API](https://openweathermap.org/api).
+A small [FastAPI](https://fastapi.tiangolo.com/) web service that looks up a
+city's coordinates (via the [Nominatim](https://nominatim.org/) geocoding API)
+and then fetches the current weather for those coordinates from the
+[OpenWeather API](https://openweathermap.org/api). It exposes a single
+endpoint, `GET /weather/{city}`, which returns the city, coordinates,
+temperature (in Fahrenheit), and conditions as JSON.
 
 > **Known issue (as of 2026-07-02):** the API key currently in `.env` is
 > returning a `401 Unauthorized` error from OpenWeather. This can happen
@@ -16,7 +18,7 @@ current weather for those coordinates from the
 
 ```
 weather-api/
-├── weather.py         # The script itself
+├── weather.py         # The FastAPI app (defines the /weather/{city} endpoint)
 ├── requirements.txt   # Python packages this project depends on
 ├── .env               # Your real API key lives here (NOT committed to git)
 ├── .env.example        # A template showing what .env should contain
@@ -57,6 +59,8 @@ pip install -r requirements.txt
 ```
 
 This installs:
+- **fastapi** — the web framework that defines the `/weather/{city}` endpoint
+- **uvicorn** — the ASGI server that actually runs the FastAPI app
 - **requests** — for making HTTP calls to the Nominatim and OpenWeather APIs
 - **python-dotenv** — for loading your API key out of the `.env` file (see
   below)
@@ -99,29 +103,42 @@ is how the script actually retrieves it at runtime.
 
 ## Usage
 
-With your virtual environment active and `.env` set up, run:
+With your virtual environment active and `.env` set up, start the server:
 
 ```bash
-python3 weather.py "London"
+uvicorn weather:app --reload
 ```
 
-Example output:
+`weather:app` means "the `app` object inside `weather.py`", and `--reload`
+restarts the server automatically whenever you edit the code (handy while
+developing). By default it listens on `http://127.0.0.1:8000`.
 
-```
-City:        London, Greater London, England, United Kingdom
-Coordinates: 51.5074, -0.1278
-Temperature: 18.2°C
-Conditions:  scattered clouds
+Then request weather for a city by putting its name in the URL path:
+
+```bash
+curl http://127.0.0.1:8000/weather/London
 ```
 
-You can pass any city name, e.g. `python3 weather.py "Tokyo"` or
-`python3 weather.py "New York"`.
+Example response:
+
+```json
+{
+  "city": "London, Greater London, England, United Kingdom",
+  "coordinates": {"lat": 51.5074, "lon": -0.1278},
+  "temperature_fahrenheit": 64.8,
+  "conditions": "scattered clouds"
+}
+```
+
+You can request any city, e.g. `/weather/Tokyo` or `/weather/New York`
+(your browser or `curl` will handle encoding the space). FastAPI also serves
+interactive API docs at `http://127.0.0.1:8000/docs`.
 
 ## Troubleshooting
 
-| Problem | Likely cause |
+| Response | Likely cause |
 |---|---|
-| `Error: OPENWEATHER_API_KEY environment variable is not set.` | `.env` is missing, misnamed, or you're not running from the project root |
-| `401 Unauthorized` | API key hasn't activated yet, or was copied with a typo/extra space |
-| `No location found for '...'` | City name is misspelled or too ambiguous — try adding a country, e.g. `"Springfield, US"` |
-| `ModuleNotFoundError: No module named 'requests'` (or `dotenv`) | Virtual environment isn't activated, or `pip install -r requirements.txt` wasn't run |
+| `500` with `"OPENWEATHER_API_KEY environment variable is not set."` | `.env` is missing, misnamed, or you're not running from the project root |
+| `502` with `"Weather lookup failed: 401 ... Unauthorized"` | API key hasn't activated yet, or was copied with a typo/extra space |
+| `404` with `"No location found for '...'"` | City name is misspelled or too ambiguous — try adding a country, e.g. `/weather/Springfield, US` |
+| `ModuleNotFoundError` (`fastapi`, `requests`, `dotenv`, …) at startup | Virtual environment isn't activated, or `pip install -r requirements.txt` wasn't run |

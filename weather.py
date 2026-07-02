@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Fetch and print current weather for a given city."""
+"""FastAPI app exposing current weather for a given city.
 
-import argparse
+Run with:  uvicorn weather:app --reload
+Then open:  http://127.0.0.1:8000/weather/London
+"""
+
 import os
-import sys
 
 import requests
 from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
 
 load_dotenv()
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 OPENWEATHER_URL = "https://api.openweathermap.org/data/2.5/weather"
 USER_AGENT = "weather-api-script/1.0 (contact: 5639727+tjnz@users.noreply.github.com)"
+
+app = FastAPI(title="Weather API")
 
 
 def geocode(city):
@@ -32,10 +37,10 @@ def geocode(city):
 
 
 def fetch_weather(lat, lon, api_key):
-    """Return (temperature_celsius, conditions) from OpenWeather."""
+    """Return (temperature_fahrenheit, conditions) from OpenWeather."""
     resp = requests.get(
         OPENWEATHER_URL,
-        params={"lat": lat, "lon": lon, "appid": api_key, "units": "metric"},
+        params={"lat": lat, "lon": lon, "appid": api_key, "units": "imperial"},
         timeout=10,
     )
     resp.raise_for_status()
@@ -45,26 +50,33 @@ def fetch_weather(lat, lon, api_key):
     return temp, conditions
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Print current weather for a city.")
-    parser.add_argument("city", help="City name to look up")
-    args = parser.parse_args()
-
+@app.get("/weather/{city}")
+def get_weather(city: str):
+    """Return current weather for the given city as JSON."""
     api_key = os.environ.get("OPENWEATHER_API_KEY")
     if not api_key:
-        sys.exit("Error: OPENWEATHER_API_KEY environment variable is not set.")
+        raise HTTPException(
+            status_code=500,
+            detail="OPENWEATHER_API_KEY environment variable is not set.",
+        )
 
     try:
-        display_name, lat, lon = geocode(args.city)
+        display_name, lat, lon = geocode(city)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"Geocoding failed: {exc}") from exc
+
+    try:
         temp, conditions = fetch_weather(lat, lon, api_key)
-    except (requests.RequestException, ValueError, KeyError) as exc:
-        sys.exit(f"Error: {exc}")
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=502, detail=f"Weather lookup failed: {exc}"
+        ) from exc
 
-    print(f"City:        {display_name}")
-    print(f"Coordinates: {lat:.4f}, {lon:.4f}")
-    print(f"Temperature: {temp:.1f}°C")
-    print(f"Conditions:  {conditions}")
-
-
-if __name__ == "__main__":
-    main()
+    return {
+        "city": display_name,
+        "coordinates": {"lat": round(lat, 4), "lon": round(lon, 4)},
+        "temperature_fahrenheit": round(temp, 1),
+        "conditions": conditions,
+    }
